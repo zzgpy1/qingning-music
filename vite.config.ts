@@ -1,0 +1,31 @@
+import { defineConfig, loadEnv } from 'vite'
+import vue from '@vitejs/plugin-vue'
+import { resolve } from 'path'
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '')
+  return {
+    plugins: [vue()],
+    base: env.VITE_BASE_URL || './',
+    resolve: {
+      alias: { '@': resolve(__dirname, 'src') }
+    },
+    server: { host: '0.0.0.0', port: 4174, cors: true },
+    build: {
+      outDir: 'dist',
+      sourcemap: false,
+      minify: 'esbuild',
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            vendor: ['vue', 'vue-router', 'pinia'],
+            ui: ['@heroicons/vue']
+          }
+        }
+      }
+    },
+    define: {
+      __APP_VERSION__: JSON.stringify(env.npm_package_version || '1.0.0')
+    }
+  }
+})

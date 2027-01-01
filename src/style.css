@@ -1,0 +1,263 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------- 主题变量（默认青柠绿） ---------- */
+:root,
+[data-theme='lime'] {
+  --c-bg: 10 12 17;
+  --c-bg-soft: 16 19 25;
+  --c-bg-soft2: 21 25 34;
+  --c-card: 27 32 41;
+  --c-border: 38 44 56;
+  --c-border-strong: 57 65 79;
+  --c-accent: 163 230 53;
+  --c-accent-soft: 190 242 100;
+  --c-accent-deep: 132 204 22;
+}
+
+[data-theme='midnight'] {
+  --c-bg: 8 12 22;
+  --c-bg-soft: 13 19 33;
+  --c-bg-soft2: 17 25 42;
+  --c-card: 23 32 53;
+  --c-border: 32 44 68;
+  --c-border-strong: 48 63 92;
+  --c-accent: 96 165 250;
+  --c-accent-soft: 147 197 253;
+  --c-accent-deep: 59 130 246;
+}
+
+[data-theme='sunset'] {
+  --c-bg: 19 12 9;
+  --c-bg-soft: 25 17 12;
+  --c-bg-soft2: 33 22 16;
+  --c-card: 44 30 22;
+  --c-border: 58 40 29;
+  --c-border-strong: 80 56 40;
+  --c-accent: 251 146 60;
+  --c-accent-soft: 253 186 116;
+  --c-accent-deep: 234 88 12;
+}
+
+[data-theme='sakura'] {
+  --c-bg: 20 10 16;
+  --c-bg-soft: 27 14 22;
+  --c-bg-soft2: 35 19 29;
+  --c-card: 46 26 37;
+  --c-border: 60 35 48;
+  --c-border-strong: 86 50 68;
+  --c-accent: 244 114 182;
+  --c-accent-soft: 249 168 212;
+  --c-accent-deep: 219 39 119;
+}
+
+[data-theme='violet'] {
+  --c-bg: 12 10 20;
+  --c-bg-soft: 18 15 28;
+  --c-bg-soft2: 25 21 38;
+  --c-card: 34 28 48;
+  --c-border: 47 39 65;
+  --c-border-strong: 66 55 88;
+  --c-accent: 167 139 250;
+  --c-accent-soft: 196 181 253;
+  --c-accent-deep: 139 92 246;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: rgb(var(--c-bg));
+  color: #e7ecf3;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+  transition: background-color 0.25s ease;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--c-border));
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--c-border-strong));
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+input,
+button {
+  font-family: inherit;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(var(--c-border));
+}
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 999px;
+  background: rgb(var(--c-accent));
+  box-shadow: 0 0 0 4px rgb(var(--c-accent) / 0.15);
+}
+
+.line-clamp-1 {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 榜单卡片渐变（按序号循环取用） */
+.rg0 { background-image: linear-gradient(135deg, #a78bfa 0%, #7c3aed 100%); }
+.rg1 { background-image: linear-gradient(135deg, #34d399 0%, #059669 100%); }
+.rg2 { background-image: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%); }
+.rg3 { background-image: linear-gradient(135deg, #fb7185 0%, #e11d48 100%); }
+.rg4 { background-image: linear-gradient(135deg, #94a3b8 0%, #475569 100%); }
+.rg5 { background-image: linear-gradient(135deg, #4ade80 0%, #16a34a 100%); }
+.rg6 { background-image: linear-gradient(135deg, #f87171 0%, #dc2626 100%); }
+.rg7 { background-image: linear-gradient(135deg, #facc15 0%, #eab308 100%); }
+.rg8 { background-image: linear-gradient(135deg, #fca5a5 0%, #ef4444 100%); }
+.rg9 { background-image: linear-gradient(135deg, #2dd4bf 0%, #0d9488 100%); }
+.rg10 { background-image: linear-gradient(135deg, #fb923c 0%, #ea580c 100%); }
+.rg11 { background-image: linear-gradient(135deg, #a3e635 0%, #65a30d 100%); }
+
+/* ---------- 氛围背景 ---------- */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(920px 520px at 10% -12%, rgb(var(--c-accent) / 0.13), transparent 62%),
+    radial-gradient(680px 420px at 95% 4%, rgb(var(--c-accent) / 0.07), transparent 60%),
+    radial-gradient(900px 600px at 60% 110%, rgb(var(--c-accent) / 0.05), transparent 65%);
+  z-index: 0;
+}
+#app {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- 通用效果 ---------- */
+.glass {
+  background: rgb(var(--c-card) / 0.5);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.lift {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+.lift:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 34px -12px rgb(0 0 0 / 0.7);
+}
+.ring-soft {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05);
+}
+
+/* 正在播放的小音柱 */
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+.eq i {
+  width: 2px;
+  height: 30%;
+  border-radius: 2px;
+  background: rgb(var(--c-accent));
+  animation: eq-bounce 0.9s ease-in-out infinite;
+}
+.eq i:nth-child(2) { animation-delay: 0.25s; }
+.eq i:nth-child(3) { animation-delay: 0.5s; }
+.eq.paused i { animation-play-state: paused; height: 40%; }
+@keyframes eq-bounce {
+  0%, 100% { height: 25%; }
+  50% { height: 100%; }
+}
+
+/* 封面旋转（播放页） */
+.spin-slow {
+  animation: spin 22s linear infinite;
+}
+.spin-slow.paused {
+  animation-play-state: paused;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* 进度条拖动手感 */
+.seek {
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(var(--c-border));
+  position: relative;
+  cursor: pointer;
+}
+.seek-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: rgb(var(--c-accent));
+}
+.seek:hover { height: 6px; }
+
+/* 抽屉 */
+.slide-enter-active,
+.slide-leave-active {
+  transition: transform 0.26s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.2s ease;
+}
+.slide-enter-from,
+.slide-leave-to {
+  transform: translateX(100%);
+  opacity: 0.4;
+}
+.mask-enter-active,
+.mask-leave-active {
+  transition: opacity 0.22s ease;
+}
+.mask-enter-from,
+.mask-leave-to {
+  opacity: 0;
+}
