@@ -1,0 +1,8 @@
+{
+  "defaults": {
+    "run-as": "package"
+  },
+  "username": "qingningmusic",
+  "groupname": "qingningmusic",
+  "join-groups": []
+}

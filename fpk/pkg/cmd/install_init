@@ -1,0 +1,23 @@
+#!/bin/bash
+# 安装前：只做路径探测与日志，不改变系统状态，始终返回成功
+DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
+
+report() {
+  printf '%s\n' "$*" >> "${TRIM_TEMP_LOGFILE:-/dev/null}" 2>/dev/null
+}
+
+DATA_DIR="${TRIM_PKGVAR:-}"
+for c in "${DATA_DIR}" "${DIR}/../var" /tmp; do
+  [ -z "${c}" ] && continue
+  if mkdir -p "${c}" 2>/dev/null && [ -w "${c}" ]; then
+    DATA_DIR="${c}"
+    break
+  fi
+done
+
+PY="$(command -v python3 2>/dev/null)"
+report "青柠音乐 安装开始：APPNAME=${TRIM_APPNAME:-?} APPVER=${TRIM_APPVER:-?}"
+report "运行身份：$(id 2>&1)"
+report "APPDEST=${TRIM_APPDEST:-未设置} PKGVAR=${TRIM_PKGVAR:-未设置} 数据目录=${DATA_DIR}"
+report "系统 python3：${PY:-未找到}$([ -n "${PY}" ] && " $(${PY} -V 2>&1)")"
+exit 0

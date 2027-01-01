@@ -1,0 +1,32 @@
+#!/bin/bash
+# 安装后：写一份自检日志，便于排查；不阻塞安装，始终返回 0
+DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
+ROOT_DIR="$(cd "${DIR}/.." 2>/dev/null && pwd)"
+APP_PREFIX="${TRIM_APPDEST:-${ROOT_DIR}/target}"
+
+DIAG=""
+for c in "${TRIM_PKGVAR:-}" "${ROOT_DIR}/var" /tmp; do
+  [ -z "${c}" ] && continue
+  if mkdir -p "${c}" 2>/dev/null && [ -w "${c}" ]; then DIAG="${c}/install-debug.log"; break; fi
+done
+APPD=""
+for c in "${APP_PREFIX}/qingningmusic" "${APP_PREFIX}"; do
+  [ -f "${c}/src/server.py" ] && APPD="${c}" && break
+done
+
+{
+  echo "===== 青柠音乐 安装自检 $(date '+%F %T') ====="
+  echo "--- 运行身份 ---"; id 2>&1
+  echo "--- 架构 ---"; uname -m 2>&1
+  echo "TRIM_APPDEST=${TRIM_APPDEST:-未设置}"
+  echo "TRIM_PKGVAR=${TRIM_PKGVAR:-未设置}"
+  echo "APPD=${APPD:-未找到}"
+  echo "--- 系统 python3 ---"
+  PY="$(command -v python3 2>/dev/null)"; echo "${PY:-未找到}"; [ -n "${PY}" ] && "${PY}" -V 2>&1
+  echo "--- 程序文件 ---"
+  ls -l "${APPD}" 2>&1 | head -20
+  ls -l "${APPD}/src" 2>&1 | head -20
+  ls -l "${APPD}/src/web" 2>&1 | head -20
+} > "${DIAG:-/dev/null}" 2>&1
+
+exit 0
