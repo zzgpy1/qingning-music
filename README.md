@@ -6,7 +6,7 @@
 
 电脑端（Windows）· 安卓端 · 飞牛 NAS 应用
 
-[![Release](https://img.shields.io/badge/release-v1.2.0-B6F400?style=flat-square)](https://github.com/zzgpy1/qingning-music/releases)
+[![Release](https://img.shields.io/badge/release-v1.2.1-B6F400?style=flat-square)](https://github.com/zzgpy1/qingning-music/releases)
 [![Windows](https://img.shields.io/badge/Windows-Tauri%202-1f2328?style=flat-square&logo=windows&logoColor=white)](https://github.com/zzgpy1/qingning-music/releases)
 [![Android](https://img.shields.io/badge/Android-Capacitor%205-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/zzgpy1/qingning-music/releases)
 [![License](https://img.shields.io/badge/license-MIT-9be15d?style=flat-square)](LICENSE)
@@ -40,7 +40,7 @@
 | --- | --- | --- |
 | Windows 10/11 | [下载 `Setup.x.x.x.exe`](https://github.com/zzgpy1/qingning-music/releases) 双击安装，用系统自带 WebView2，不用另装运行环境 | 约 1.3 MB |
 | 安卓 7.0+ | [下载 `app-release.apk`](https://github.com/zzgpy1/qingning-music/releases) 直接安装，已签名 | 约 3 MB |
-| 飞牛 fnOS | 应用中心安装 `qingningmusic_1.2.0_arm.fpk` / `_x86.fpk`，端口 18761 | 约 435 KB |
+| 飞牛 fnOS | 应用中心安装 `qingningmusic_1.2.1_arm.fpk` / `_x86.fpk`，端口 18761 | 约 435 KB |
 
 > Windows 版首次打开如果提示网络异常，多半是没连上代理或本地没通外网——搜歌和播放都要联网。
 > 安卓版因为跨域限制，走的是同一套解析服务，不需要梯子。

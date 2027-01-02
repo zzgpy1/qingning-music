@@ -19,16 +19,16 @@ CERT_DIR = os.path.join(os.environ.get("APPDATA", ""), "fnpack", "certificates")
 DEV_KEY = os.path.join(CERT_DIR, "developer.key")
 DEV_CRT = os.path.join(CERT_DIR, "developer.crt")
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 APPNAME = "qingningmusic"
 PORT = 18761
 
 DESC = ("网页版音乐播放器：聚合网易云、QQ、酷狗、酷我、咪咕五个平台的搜索与三平台排行榜，"
         "内置播放队列、歌词滚动、睡眠定时和五套主题，手机电脑浏览器打开即用。")
 
-CHANGELOG = ("1.2.0 换源后加上了在线更新：网页版在设置页能查看当前版本并跳转下载最新包；"
-             "桌面端与安卓端启动后自动查新版本，底部弹条提示，点一下就在应用内下载并拉起安装。"
-             "手机端图标换回青柠音符，和电脑端、网页端统一。")
+CHANGELOG = ("1.2.1 修安卓端的网络限制：酷狗接口只提供 http，安卓 9 起默认禁止明文请求，"
+             "导致排行榜和酷狗搜索报“网络请求失败”，现在已在安卓包里放开明文访问；"
+             "酷我搜索接口一并换成 https。网页版与桌面端行为不变。")
 
 ARCHS = [("x86", "x86_64", "x86"), ("arm", "aarch64", "arm")]
 

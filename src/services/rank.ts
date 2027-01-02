@@ -48,6 +48,7 @@ async function wyList(): Promise<RankItem[]> {
 }
 
 async function kgList(): Promise<RankItem[]> {
+  // 酷狗 CDN 的 https 证书主体对不上，只能走 http；安卓端靠 usesCleartextTraffic 放行
   const r = await httpGet(
     'http://mobilecdn.kugou.com/api/v3/rank/list?ranktype=2&plat=0&page=1&pagesize=60',
     { headers: TK() }

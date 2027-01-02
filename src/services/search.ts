@@ -55,7 +55,9 @@ async function searchWy(kw: string, limit = 30): Promise<Song[]> {
   )
 }
 
-/** 酷狗（取链需要 hash + albumId） */
+/** 酷狗（取链需要 hash + albumId）
+ *  注意：mobilecdn.kugou.com 的 https 证书主体对不上（SEC_E_WRONG_PRINCIPAL），
+ *  只能用 http，安卓端靠 AndroidManifest 里的 usesCleartextTraffic 放行。*/
 async function searchKg(kw: string, limit = 30): Promise<Song[]> {
   const url = `http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=${encodeURIComponent(kw)}&page=1&pagesize=${limit}`
   const r = await httpGet(url, { headers: { 'User-Agent': UA } })
@@ -101,7 +103,7 @@ async function searchTx(kw: string, limit = 30): Promise<Song[]> {
 
 /** 酷我（接口返回单引号伪 JSON，替换后即可解析） */
 async function searchKw(kw: string, limit = 30): Promise<Song[]> {
-  const url = `http://search.kuwo.cn/r.s?all=${encodeURIComponent(kw)}&ft=music&itemset=web_2013&client=kt&pn=0&rn=${limit}&rformat=json&encoding=utf8`
+  const url = `https://search.kuwo.cn/r.s?all=${encodeURIComponent(kw)}&ft=music&itemset=web_2013&client=kt&pn=0&rn=${limit}&rformat=json&encoding=utf8`
   const r = await httpGet(url, { headers: { 'User-Agent': UA } })
   let j: any = null
   try {
