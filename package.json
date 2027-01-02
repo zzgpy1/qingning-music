@@ -1,6 +1,6 @@
 {
   "name": "qingning-music",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "青柠音乐 - 全网搜歌，随身听",
   "author": "zzgpy1",
   "private": true,
@@ -17,9 +17,12 @@
     "tauri:build:win": "tauri build --bundles nsis"
   },
   "dependencies": {
+    "@capacitor-community/file-opener": "^1.0.6",
     "@capacitor/android": "^5.7.8",
     "@capacitor/app": "^5.0.8",
+    "@capacitor/browser": "^5.2.1",
     "@capacitor/core": "^5.7.8",
+    "@capacitor/filesystem": "^5.2.2",
     "@capacitor/haptics": "^5.0.8",
     "@capacitor/status-bar": "^5.0.8",
     "@heroicons/vue": "^2.0.18",

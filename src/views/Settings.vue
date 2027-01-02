@@ -4,6 +4,15 @@ import { usePlayer } from '@/stores/player'
 import { useLibrary } from '@/stores/library'
 import { THEMES, applyTheme, getTheme } from '@/theme'
 import { QUALITY_LABEL, type Quality } from '@/types'
+import {
+  isUpdating,
+  openReleasePage,
+  refreshUpdate,
+  startUpdate,
+  updateState
+} from '@/services/updater'
+import { isAndroidApp, isTauri } from '@/services/versionCheck'
+import { getUpdateProxy, setUpdateProxy } from '@/services/updateProxy'
 
 const player = usePlayer()
 const lib = useLibrary()
@@ -17,6 +26,41 @@ const sleepChoices = [15, 30, 45, 60, 90]
 const modeLabel = computed(() =>
   player.mode === 'order' ? '顺序播放' : player.mode === 'single' ? '单曲循环' : '随机播放'
 )
+
+/* ---------- 版本更新 ---------- */
+const desktop = isTauri()
+const proxy = ref(getUpdateProxy())
+const busy = computed(() => isUpdating())
+const platformName = computed(() =>
+  isTauri() ? 'Windows 桌面端' : isAndroidApp() ? '安卓端' : '网页版'
+)
+const updText = computed(() => {
+  const s = updateState
+  if (s.phase === 'checking') return '正在检查…'
+  if (s.phase === 'latest') return s.message || '已是最新版本'
+  if (s.phase === 'available') return `发现新版本 v${s.latest?.version}`
+  if (s.phase === 'downloading')
+    return s.percent > 0 ? `正在下载 v${s.latest?.version} ${s.percent}%` : `正在下载 v${s.latest?.version}…`
+  if (s.phase === 'installing') return '下载完成，正在启动安装程序…'
+  if (s.phase === 'error') return s.message
+  return ''
+})
+
+async function checkUpdate() {
+  await refreshUpdate()
+  if (updateState.phase === 'latest') flash(updateState.message)
+}
+
+async function doUpdate() {
+  if (busy.value) return
+  if (updateState.phase === 'available') await startUpdate()
+  else await refreshUpdate()
+}
+
+function saveProxy() {
+  setUpdateProxy(proxy.value)
+  flash(proxy.value.trim() ? '下载代理已保存' : '已清空下载代理')
+}
 
 const sleepLabel = computed(() => {
   if (player.sleepMode === 'track') return '播完当前这首'
@@ -153,6 +197,67 @@ function clearAll() {
           class="w-full mt-2"
           @input="player.setVolume(Number(($event.target as HTMLInputElement).value) / 100)"
         />
+      </div>
+    </div>
+
+    <!-- 版本更新 -->
+    <div class="text-xs text-slate-500 mt-6 mb-2">版本更新</div>
+    <div class="rounded-xl bg-ink-900/60 border border-ink-800/70 divide-y divide-ink-800/60">
+      <div class="px-4 py-3 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-sm">当前版本</div>
+          <div class="text-xs text-slate-500 truncate">v{{ ver }} · {{ platformName }}</div>
+        </div>
+        <button
+          class="shrink-0 px-3 py-1.5 rounded-full text-xs border transition disabled:opacity-50"
+          :class="
+            updateState.phase === 'available'
+              ? 'border-lime-400/60 bg-lime-400/10 text-lime-300'
+              : 'border-ink-700 text-slate-300 hover:text-lime-300 hover:border-lime-400/50'
+          "
+          :disabled="busy || updateState.phase === 'checking'"
+          @click="updateState.phase === 'available' ? doUpdate() : checkUpdate()"
+        >
+          {{ updateState.phase === 'available' ? '立即更新' : busy ? '更新中…' : '检查更新' }}
+        </button>
+      </div>
+
+      <div v-if="updText" class="px-4 py-3">
+        <div class="text-xs" :class="updateState.phase === 'error' ? 'text-rose-300' : 'text-slate-400'">
+          {{ updText }}
+        </div>
+        <div v-if="busy" class="mt-2 h-1 rounded-full bg-white/10 overflow-hidden">
+          <div
+            class="h-full rounded-full bg-lime-400 transition-[width] duration-300"
+            :style="updateState.percent ? { width: updateState.percent + '%' } : { width: '40%' }"
+          />
+        </div>
+        <button
+          v-if="updateState.phase === 'error' && updateState.latest"
+          class="mt-2 text-xs text-slate-400 underline underline-offset-2 hover:text-slate-200"
+          @click="openReleasePage(updateState.latest?.version)"
+        >
+          打不开就点这里去发布页手动下载
+        </button>
+      </div>
+
+      <div v-if="desktop" class="px-4 py-3">
+        <div class="text-sm">下载代理</div>
+        <div class="text-xs text-slate-500 mt-0.5">直连 GitHub 太慢时填一下，比如 http://192.168.1.175:7890</div>
+        <div class="mt-2 flex gap-2">
+          <input
+            v-model="proxy"
+            type="text"
+            placeholder="留空则走公共中转"
+            class="flex-1 min-w-0 h-9 px-3 rounded-lg bg-ink-950/70 border border-ink-800 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-lime-400/50"
+          />
+          <button
+            class="px-3 h-9 rounded-lg text-xs border border-ink-700 text-slate-300 hover:text-lime-300 hover:border-lime-400/50"
+            @click="saveProxy"
+          >
+            保存
+          </button>
+        </div>
       </div>
     </div>
 

@@ -11,6 +11,7 @@ import {
 import PlayerBar from '@/components/PlayerBar.vue'
 import NowPlaying from '@/components/NowPlaying.vue'
 import QueueDrawer from '@/components/QueueDrawer.vue'
+import UpdateBanner from '@/components/UpdateBanner.vue'
 import { usePlayer } from '@/stores/player'
 
 const route = useRoute()
@@ -133,6 +134,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     </main>
 
     <PlayerBar @expand="expanded = true" @queue="queueOpen = true" />
+
+    <!-- 新版本提示（桌面 / 安卓应用内更新） -->
+    <UpdateBanner />
 
     <NowPlaying v-if="expanded" @close="expanded = false" />
 
