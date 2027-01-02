@@ -50,6 +50,33 @@ ALLOW_HOSTS = [
     "yy.kxwa.top",
     "bilibili.com",
     "bilivideo.com",
+    # 内置「六源合一」音源插件的解析服务（插件内部会逐条尝试这些链路）
+    "haitangw.cc",
+    "haitangw.net",
+    "nianxinxz.com",
+    "nxinxz.com",
+    "zddyr.top",
+    "github.io",
+    "buguyy.top",
+    "wwwweb.top",
+    "oiapi.net",
+    "cenguigui.cn",
+    "yinyueku.cn",
+    "vkeys.cn",
+    "aa.cab",
+    "flac.music.hi.cn",
+    # 汽水音乐（抖音系）与通用音频 CDN
+    "traesite.cn",
+    "gdstudio.xyz",
+    "douyinvod.com",
+    "douyin.com",
+    "douyinpic.com",
+    "snssdk.com",
+    "bytedance.com",
+    "pstatp.com",
+    "zjcdn.com",
+    "bytecdn.cn",
+    "126.net",
 ]
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -59,6 +86,17 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 def host_allowed(host):
     host = (host or "").lower()
     return any(host == h or host.endswith("." + h) for h in ALLOW_HOSTS)
+
+
+def parse_headers(val):
+    """前端把要转发的请求头以 JSON 串放在 h 参数里。"""
+    if not val:
+        return None
+    try:
+        obj = json.loads(val[0])
+    except Exception:
+        return None
+    return obj if isinstance(obj, dict) else None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -84,7 +122,7 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, obj, code=200):
         self._send(code, json.dumps(obj, ensure_ascii=False), "application/json; charset=utf-8")
 
-    def _proxy(self, target):
+    def _proxy(self, target, headers=None, body=None, method="GET"):
         try:
             parsed = urllib.parse.urlsplit(target)
         except Exception:
@@ -93,7 +131,22 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.scheme not in ("http", "https") or not host_allowed(parsed.hostname):
             self._send(403, "host not allowed")
             return
-        req = urllib.request.Request(target, headers={"User-Agent": UA, "Accept": "*/*"})
+
+        hdrs = {"Accept": "*/*"}
+        ua = None
+        for k, v in (headers or {}).items():
+            if not isinstance(k, str) or not isinstance(v, str):
+                continue
+            kl = k.lower()
+            if kl == "user-agent":
+                ua = v
+                continue
+            if kl in ("host", "content-length", "connection", "accept-encoding"):
+                continue
+            hdrs[k] = v
+        hdrs["User-Agent"] = ua or UA
+
+        req = urllib.request.Request(target, data=body, headers=hdrs, method=method)
         try:
             with urllib.request.urlopen(req, timeout=20) as r:
                 raw = r.read()
@@ -101,9 +154,7 @@ class Handler(BaseHTTPRequestHandler):
                 extra = {"Cache-Control": "no-store"}
                 if "text" in ctype or "json" in ctype:
                     extra["Content-Type"] = ctype + ("; charset=utf-8" if "charset" not in ctype else "")
-                    self._send(r.status, raw, ctype, extra)
-                else:
-                    self._send(r.status, raw, ctype, extra)
+                self._send(r.status, raw, ctype, extra)
         except urllib.error.HTTPError as e:
             self._send(e.code, "upstream error %s" % e.code)
         except Exception as e:
@@ -113,12 +164,30 @@ class Handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET,HEAD,OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET,HEAD,POST,OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "*")
         self.end_headers()
 
     def do_HEAD(self):
         self.do_GET()
+
+    def do_POST(self):
+        parsed = urllib.parse.urlsplit(self.path)
+        pathname = urllib.parse.unquote(parsed.path)
+        if pathname != "/api/fetch":
+            self._send(404, "not found")
+            return
+        qs = urllib.parse.parse_qs(parsed.query)
+        target = (qs.get("url") or [""])[0]
+        if not target:
+            self._send(400, "missing url")
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except Exception:
+            length = 0
+        body = self.rfile.read(length) if length > 0 else b""
+        self._proxy(target, headers=parse_headers(qs.get("h")), body=body, method="POST")
 
     def do_GET(self):
         parsed = urllib.parse.urlsplit(self.path)
@@ -133,7 +202,7 @@ class Handler(BaseHTTPRequestHandler):
             if not target:
                 self._send(400, "missing url")
                 return
-            self._proxy(target)
+            self._proxy(target, headers=parse_headers(qs.get("h")))
             return
 
         rel = posixpath.normpath(pathname.lstrip("/"))
