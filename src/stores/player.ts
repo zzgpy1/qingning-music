@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { getPlayLink } from '@/services/link'
 import { fetchWyExtra } from '@/services/extra'
-import type { LyricLine, Quality, Song } from '@/types'
+import type { LyricLine, Platform, Quality, Song } from '@/types'
 
 const SETTINGS_KEY = 'qn.music.settings'
 const HISTORY_KEY = 'qn.music.history'
@@ -78,6 +78,7 @@ export const usePlayer = defineStore('player', () => {
   const mode = ref<PlayMode>(s.mode)
   const lyric = ref<LyricLine[]>([])
   const cover = ref('')
+  const alt = ref<{ source: Platform; name: string; singer: string } | null>(null)
   const history = ref<Song[]>(readHistory())
   const lastPos = ref(0)
   const muted = ref(false)
@@ -92,6 +93,7 @@ export const usePlayer = defineStore('player', () => {
   let audio: HTMLAudioElement | null = null
   let loadToken = 0
   let retriedScheme = false
+  let failStreak = 0
   let tickTimer: ReturnType<typeof setInterval> | null = null
 
   const lyricIndex = computed(() => {
@@ -203,6 +205,8 @@ export const usePlayer = defineStore('player', () => {
     el.addEventListener('playing', () => {
       playing.value = true
       loading.value = false
+      failStreak = 0
+      error.value = ''
     })
     el.addEventListener('pause', () => {
       playing.value = false
@@ -214,7 +218,7 @@ export const usePlayer = defineStore('player', () => {
       loading.value = false
     })
     el.addEventListener('ended', () => handleEnded())
-    el.addEventListener('error', () => handleError('播放失败'))
+    el.addEventListener('error', () => handleError())
     el.style.display = 'none'
     try {
       document.body.appendChild(el)
@@ -224,25 +228,46 @@ export const usePlayer = defineStore('player', () => {
     return el
   }
 
-  function handleError(msg: string) {
-    const el = audio
-    if (!el || !current.value) {
-      error.value = msg
-      loading.value = false
+  /** 一首歌放不出来：先换协议再试，还不行就计数并跳下一首 */
+  function noteFail(msg: string) {
+    loading.value = false
+    playing.value = false
+    failStreak++
+    if (failStreak >= 5) {
+      error.value = '连着几首都放不出来，先停一下，换一首或稍后再试'
       return
     }
-    if (!retriedScheme && el.src.startsWith('https://')) {
+    error.value = msg
+    const token = loadToken
+    setTimeout(() => {
+      if (token === loadToken && current.value) next(true)
+    }, 700)
+  }
+
+  function handleError() {
+    const el = audio
+    if (!el || !current.value) {
+      loading.value = false
+      error.value = '播放失败'
+      return
+    }
+    // 有的源只认 http、有的只认 https，换一次协议再试
+    if (!retriedScheme) {
       retriedScheme = true
-      el.src = 'http://' + el.src.slice(8)
+      if (el.src.startsWith('https://')) {
+        el.src = 'http://' + el.src.slice(8)
+      } else if (el.src.startsWith('http://')) {
+        el.src = 'https://' + el.src.slice(7)
+      } else {
+        noteFail('这首放不出来，换下一首')
+        return
+      }
       el.load()
       el.play().catch(() => undefined)
       return
     }
-    error.value = msg + '，已跳到下一首'
-    loading.value = false
-    setTimeout(() => {
-      if (current.value) next(true)
-    }, 900)
+    const code = el.error?.code
+    noteFail(code === 4 ? '音源格式不支持，换下一首' : '这首放不出来，换下一首')
   }
 
   function handleEnded() {
@@ -279,6 +304,7 @@ export const usePlayer = defineStore('player', () => {
     duration.value = song.interval || 0
     lyric.value = []
     cover.value = song.pic || ''
+    alt.value = null
     playing.value = false
     retriedScheme = false
     pushHistory(song)
@@ -293,6 +319,7 @@ export const usePlayer = defineStore('player', () => {
       const url = preferHttps(link.url)
       if (link.lyric) lyric.value = parseLyric(link.lyric)
       if (link.cover) cover.value = link.cover
+      alt.value = link.alt ? { source: link.alt.source, name: link.alt.name, singer: link.alt.singer } : null
 
       // 网易云补封面/歌词（不阻塞播放）
       if (song.source === 'wy' && (!link.cover || !link.lyric)) {
@@ -310,12 +337,10 @@ export const usePlayer = defineStore('player', () => {
       await el.play()
     } catch (e: any) {
       if (token !== loadToken) return
-      error.value = e?.message || '播放失败'
-      loading.value = false
-      playing.value = false
-      setTimeout(() => {
-        if (token === loadToken && current.value) next(true)
-      }, 1200)
+      const raw = String(e?.message || '')
+      // 取链失败给的是中文文案；audio.play() 失败是浏览器英文原文，统一换成好懂的说法
+      const msg = /[\u4e00-\u9fa5]/.test(raw) ? raw : '这首放不出来，换下一首'
+      noteFail(msg)
     }
   }
 
@@ -463,6 +488,7 @@ export const usePlayer = defineStore('player', () => {
     progress.value = 0
     duration.value = 0
     lyric.value = []
+    alt.value = null
   }
 
   function clearHistory() {
@@ -485,6 +511,7 @@ export const usePlayer = defineStore('player', () => {
     mode,
     lyric,
     cover,
+    alt,
     history,
     lyricIndex,
     sleepMode,

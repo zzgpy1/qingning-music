@@ -23,6 +23,8 @@ export interface PlayLink {
   format?: string
   lyric?: string | null
   cover?: string | null
+  /** 本平台没音源时，实际用的是哪个平台的同款 */
+  alt?: { source: Platform; name: string; singer: string }
 }
 
 export interface LyricLine {

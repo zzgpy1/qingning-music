@@ -15,6 +15,8 @@ import {
 import { HeartIcon } from '@heroicons/vue/24/outline'
 import { usePlayer } from '@/stores/player'
 import { useLibrary } from '@/stores/library'
+import { PLATFORM_LABEL } from '@/types'
+import type { Platform } from '@/types'
 
 const emit = defineEmits<{ (e: 'close'): void }>()
 const player = usePlayer()
@@ -29,6 +31,12 @@ const pct = computed(() => (player.duration ? (player.progress / player.duration
 const coverUrl = computed(() => player.cover || player.current?.pic || '')
 const hasLyric = computed(() => player.lyric.length > 0)
 const isFav = computed(() => (player.current ? lib.has(player.current) : false))
+
+const altLabel = computed(() => {
+  const a = player.alt
+  if (!a) return ''
+  return `${PLATFORM_LABEL[a.source as Platform] || '其他平台'}同款`
+})
 
 const grad = computed(() => {
   const k = player.current?.key || ''
@@ -162,6 +170,14 @@ watch(
           <div class="mt-5 text-center px-2">
             <div class="text-lg font-semibold truncate max-w-[82vw]">{{ player.current?.name || '未在播放' }}</div>
             <div class="text-sm text-slate-400 truncate max-w-[82vw] mt-1">{{ player.current?.singer }}</div>
+            <div
+              v-if="altLabel"
+              class="mt-2 inline-flex items-center gap-1.5 px-2.5 h-6 rounded-full bg-lime-400/10 border border-lime-400/30 text-[11px] text-lime-300"
+              :title="`${player.alt?.name} - ${player.alt?.singer}`"
+            >
+              <span class="w-1 h-1 rounded-full bg-lime-400" />
+              此曲无本平台音源，正在放{{ altLabel }}
+            </div>
           </div>
         </div>
 

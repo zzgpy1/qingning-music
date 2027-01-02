@@ -6,7 +6,7 @@
 
 电脑端（Windows）· 安卓端 · 飞牛 NAS 应用
 
-[![Release](https://img.shields.io/badge/release-v1.2.1-B6F400?style=flat-square)](https://github.com/zzgpy1/qingning-music/releases)
+[![Release](https://img.shields.io/badge/release-v1.2.2-B6F400?style=flat-square)](https://github.com/zzgpy1/qingning-music/releases)
 [![Windows](https://img.shields.io/badge/Windows-Tauri%202-1f2328?style=flat-square&logo=windows&logoColor=white)](https://github.com/zzgpy1/qingning-music/releases)
 [![Android](https://img.shields.io/badge/Android-Capacitor%205-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/zzgpy1/qingning-music/releases)
 [![License](https://img.shields.io/badge/license-MIT-9be15d?style=flat-square)](LICENSE)
@@ -17,7 +17,7 @@
 
 一个自己用的多平台音乐检索与播放器。桌面端和安卓端来自同一份前端代码，都只有几 MB；另有一份飞牛 NAS 应用包，装到 NAS 上用浏览器打开就能听。
 
-搜索和榜单聚合了网易云、QQ 音乐、酷狗、酷我、咪咕的公开接口，点开就能听。取链不走单一大后端：每个平台挂多套解析服务，一条不通自动换下一条，某个平台没源时按「歌名 + 歌手」去网易云找同款顶上，拿到的地址先探 64 字节确认能播再交给播放器。320k 和无损都支持。
+搜索和榜单聚合了网易云、QQ 音乐、酷狗、酷我、咪咕的公开接口，点开就能听。取链不走单一大后端：每个平台挂多套解析服务，一条不通自动换下一条；拿到的地址先抓回前 1KB 认音频格式（mp3 / aac / m4a / ogg / flac），是加密容器或错误页就判死换下一条，不会出现「探测成功、一点就没声」。QQ 和咪咕现在没有可用的本平台音源，会自动按「歌名 + 歌手」去网易云、酷我、酷狗找同款，歌名歌手都对得上才用，播放页会标明正在放哪个平台的同款。320k 和无损都支持。
 
 ## 界面
 
@@ -40,7 +40,7 @@
 | --- | --- | --- |
 | Windows 10/11 | [下载 `Setup.x.x.x.exe`](https://github.com/zzgpy1/qingning-music/releases) 双击安装，用系统自带 WebView2，不用另装运行环境 | 约 1.3 MB |
 | 安卓 7.0+ | [下载 `app-release.apk`](https://github.com/zzgpy1/qingning-music/releases) 直接安装，已签名 | 约 3 MB |
-| 飞牛 fnOS | 应用中心安装 `qingningmusic_1.2.1_arm.fpk` / `_x86.fpk`，端口 18761 | 约 435 KB |
+| 飞牛 fnOS | 应用中心安装 `qingningmusic_1.2.2_arm.fpk` / `_x86.fpk`，端口 18761 | 约 435 KB |
 
 > Windows 版首次打开如果提示网络异常，多半是没连上代理或本地没通外网——搜歌和播放都要联网。
 > 安卓版因为跨域限制，走的是同一套解析服务，不需要梯子。

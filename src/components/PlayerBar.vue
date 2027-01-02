@@ -79,6 +79,10 @@ const modeText = computed(() =>
               {{ PLATFORM_SHORT[player.current.source] }}
               <span class="text-slate-700">·</span>
               {{ QUALITY_LABEL[player.quality] }}
+              <span v-if="player.alt" class="text-lime-400/80">
+                <span class="text-slate-700">·</span>
+                {{ PLATFORM_SHORT[player.alt.source] }}同款
+              </span>
             </template>
             <template v-else>搜一首想听的歌</template>
           </div>

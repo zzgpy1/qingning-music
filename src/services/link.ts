@@ -1,15 +1,17 @@
-import { httpGet, UA } from './http'
+import { httpGet, httpProbe, UA } from './http'
 import type { Platform, PlayLink, Quality, Song } from '@/types'
 
 /**
- * 播放直链解析（2027-01 起）：多链路取链。
+ * 播放直链解析（2027-01 起：多链路取链 + 格式校验 + 跨平台同款）。
  *
- * 为什么这么做：以前只挂一个第三方后端（yy.kxwa.top），它一挂或者一收紧，
- * 全站就听不了歌。现在每个平台都排了一串解析服务，按顺序试，
- * 哪条先给出能播的地址就用哪条，全都不行才回退到旧的统一后端。
+ * 为什么这么绕：第三方解析服务给回来的东西不一定是能播的音频。
+ * 比如 QQ 音乐那条线只给 .mgg（加密容器，WebView 的 audio 根本解不开），
+ * 还有一些服务挂掉后返回一个 HTML 错误页。以前只按 HTTP 200/206 判断，
+ * 结果「探测通过、播放失败」。现在一律取前 1KB 原始字节认魔数，
+ * 认不出是 mp3/aac/m4a/ogg/flac 的一律当不可播，接着换下一条。
  *
- * 每条链路都做一次 Range 探测（取前 64 字节），避免返回一个「看着像地址、
- * 其实 403 / 已过期」的链接，让播放器直接原地失败。
+ * 如果本平台彻底没有可用音源（QQ、咪咕现在就是这样），就按「歌名 + 歌手」
+ * 去网易云 / 酷我 / 酷狗找同款，歌名和歌手都对得上才用，避免放到不相关的歌。
  */
 
 interface Cand {
@@ -24,7 +26,6 @@ const TRAESITE_KEY: Record<string, string> = { 'X-API-Key': 'molan', key: 'molan
 /** 各家服务的音质参数口径不一样，分开维护 */
 const HAITANG_LEVEL: Record<Quality, string> = { '128k': 'standard', '320k': 'exhigh', flac: 'lossless' }
 const PLAIN_Q: Record<Quality, string> = { '128k': '128k', '320k': '320k', flac: 'flac' }
-const MIGU_TONE: Record<Quality, string> = { '128k': 'PQ', '320k': 'HQ', flac: 'SQ' }
 
 const BASE_HEADERS: Record<string, string> = {
   'User-Agent': UA,
@@ -59,11 +60,50 @@ function kgHash(song: Song): string {
   return song.extra?.hash || song.extra?.mainHash || song.id
 }
 
-/** gdstudio 统一接口（限流比较狠，放到靠后的位置当备用） */
-function gdstudio(source: string, id: string, quality: Quality): Cand {
-  const br = quality === 'flac' ? 999 : quality === '320k' ? 320 : 128
-  return { url: `https://music-api.gdstudio.xyz/api.php?types=url&source=${source}&id=${id}&br=${br}`, label: 'gdstudio ' + source }
+/* ------------------------- 音频格式识别 ------------------------- */
+
+type AudioKind = 'mp3' | 'aac' | 'm4a' | 'ogg' | 'flac' | 'wav' | 'html' | 'json' | 'unknown' | 'empty'
+
+const PLAYABLE_KINDS: AudioKind[] = ['mp3', 'aac', 'm4a', 'ogg', 'flac', 'wav']
+
+function ascii(buf: Uint8Array, from: number, len: number): string {
+  let s = ''
+  for (let i = from; i < Math.min(from + len, buf.length); i++) s += String.fromCharCode(buf[i])
+  return s
 }
+
+/** 认魔数：认证不出来的一律当不可播（加密容器、错误页、空响应） */
+function sniff(buf: Uint8Array): AudioKind {
+  if (!buf || buf.length < 4) return 'empty'
+  const h4 = ascii(buf, 0, 4)
+  if (h4 === 'OggS') return 'ogg'
+  if (h4 === 'fLaC') return 'flac'
+  if (h4 === 'RIFF') return 'wav'
+  if (h4.startsWith('ID3')) return 'mp3'
+  if (ascii(buf, 4, 4) === 'ftyp') return 'm4a'
+  if (buf[0] === 0xff && (buf[1] & 0xf6) === 0xf0) return 'aac'
+  if (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0) return 'mp3'
+  const c = h4.charAt(0)
+  if (c === '<') return 'html'
+  if (c === '{' || c === '[') return 'json'
+  return 'unknown'
+}
+
+/**
+ * 探一下这个地址是不是真能播：取前 1KB 认格式。
+ * http 地址顺带试一下 https，能升级就升级。
+ */
+async function probe(url: string): Promise<string> {
+  const tried = url.startsWith('http://') ? [url.replace(/^http:\/\//i, 'https://'), url] : [url]
+  for (const u of tried) {
+    const r = await httpProbe(u, { timeout: 8000 })
+    if (r.status !== 200 && r.status !== 206) continue
+    if (PLAYABLE_KINDS.includes(sniff(r.buf))) return u
+  }
+  return ''
+}
+
+/* ------------------------- 各平台候选链路 ------------------------- */
 
 /** 按平台和音质排出候选链路（顺序即优先级） */
 function candidates(song: Song, quality: Quality): Cand[] {
@@ -77,12 +117,7 @@ function candidates(song: Song, quality: Quality): Cand[] {
       list.push({ url: `https://mcp.nianxinxz.com/share/ceshi/wy.php?level=${lv}&id=${id}`, label: '念心 wy' })
       list.push({ url: `https://music.haitangw.cc/music/wy.php?level=${lv}&id=${id}`, label: '海棠 wy' })
       list.push({ url: `${TRAESITE}/wangyiyun?id=${id}&quality=${q}&json=1`, headers: TRAESITE_KEY, label: 'traesite wy' })
-      list.push({
-        url: `https://oiapi.net/api/Music_163?id=${id}&quality=${quality === 'flac' ? '999' : quality === '320k' ? '320' : '128'}`,
-        label: 'oiapi wy'
-      })
       list.push({ url: `https://yy.zddyr.top/lx/api/?source=netease&songmid=${id}&quality=${q}`, label: '星海 wy' })
-      list.push(gdstudio('netease', id, quality))
       break
 
     case 'kg':
@@ -91,7 +126,6 @@ function candidates(song: Song, quality: Quality): Cand[] {
         url: `https://yy.zddyr.top/lx/api/?source=kugou&songmid=${kgHash(song)}&albumId=${song.extra?.albumId || ''}&quality=${q}`,
         label: '星海 kg'
       })
-      list.push(gdstudio('kugou', kgHash(song), quality))
       break
 
     case 'kw':
@@ -101,45 +135,177 @@ function candidates(song: Song, quality: Quality): Cand[] {
       list.push({ url: `https://yy.zddyr.top/lx/api/?source=kuwo&songmid=${id}&quality=${q}`, label: '星海 kw' })
       break
 
+    // QQ 与咪咕目前没有可用的本平台音源：
+    // QQ 只剩加密 .mgg 流，咪咕官方接口回「播放失败」，都直接走跨平台同款
     case 'tx':
-      list.push({ url: `${TRAESITE}/qqyinyue?id=${id}&quality=${q}&json=1`, headers: TRAESITE_KEY, label: 'traesite tx' })
-      list.push({ url: `https://yy.zddyr.top/lx/api/?source=qq&songmid=${id}&quality=${q}`, label: '星海 tx' })
-      list.push(gdstudio('tencent', id, quality))
+    case 'mg':
       break
-
-    case 'mg': {
-      const cid = song.extra?.copyrightId || ''
-      const contentId = song.extra?.contentId || id
-      if (cid) {
-        list.push({
-          url:
-            `https://c.musicapp.migu.cn/MIGUM2.0/v2.0/content/listen-url?netType=00&resourceType=2` +
-            `&toneFlag=${MIGU_TONE[quality]}&copyrightId=${cid}&contentId=${contentId}`,
-          label: '咪咕官方'
-        })
-      }
-      list.push({ url: `https://yy.zddyr.top/lx/api/?source=migu&songmid=${id}&quality=${q}`, label: '星海 mg' })
-      break
-    }
   }
   return list
 }
 
-/** 探一下这个地址是不是真能播；http 地址顺带试一下 https，能升级就升级 */
-async function probe(url: string): Promise<string> {
-  const tried = url.startsWith('http://') ? [url.replace(/^http:\/\//i, 'https://'), url] : [url]
-  for (const u of tried) {
+/* ------------------------- 歌名 / 歌手匹配 ------------------------- */
+
+const BAD_VERSION = /(伴奏|纯音乐|instrumental|karaoke|消音|铃声|铃音|彩铃|试听版|片段)/i
+
+function normName(s: string): string {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/&nbsp;/g, ' ')
+    .replace(/[（(【\[].*?[)）】\]]/g, '')
+    .replace(/[\s\-_·•.,，。!！?？'"“”‘’~～|]/g, '')
+}
+
+/** 歌名要求高度相似，避免「鸿雁」配上「鸿雁湖」、「山歌好比春江水」配上「小路·喀秋莎」 */
+function nameOk(want: string, got: string): boolean {
+  const wantBad = BAD_VERSION.test(want)
+  if (!wantBad && BAD_VERSION.test(got)) return false
+  const a = normName(want)
+  const b = normName(got)
+  if (!a || !b) return false
+  if (a === b) return true
+  if (!b.includes(a) && !a.includes(b)) return false
+  const ratio = Math.min(a.length, b.length) / Math.max(a.length, b.length)
+  return ratio >= 0.75
+}
+
+function singerOk(want: string, got: string): boolean {
+  const a = normName(String(want || '').split('/')[0])
+  const b = normName(got)
+  if (!a || !b) return false
+  return b.includes(a) || a.includes(b)
+}
+
+/* ------------------------- 跨平台同款 ------------------------- */
+
+async function searchWyAlt(name: string, singer: string): Promise<Song[]> {
+  const kw = encodeURIComponent(`${name} ${singer}`)
+  const r = await httpGet(`https://music.163.com/api/search/get/web?s=${kw}&type=1&limit=10`, {
+    headers: { ...BASE_HEADERS, Referer: 'https://music.163.com/' },
+    timeout: 9000
+  })
+  const list: any[] = JSON.parse(r.text)?.result?.songs || []
+  return list
+    .filter((x) => nameOk(name, x.name) && singerOk(singer, (x.artists || []).map((a: any) => a.name).join('/')))
+    .map((x) => ({
+      key: `wy:${x.id}`,
+      id: String(x.id),
+      source: 'wy' as Platform,
+      name: x.name,
+      singer: (x.artists || []).map((a: any) => a.name).join('/'),
+      album: x.album?.name || '',
+      interval: Math.round(Number(x.duration || 0) / 1000)
+    }))
+}
+
+async function searchKwAlt(name: string, singer: string): Promise<Song[]> {
+  const kw = encodeURIComponent(`${name} ${singer}`)
+  const r = await httpGet(
+    `https://search.kuwo.cn/r.s?all=${kw}&ft=music&itemset=web_2013&client=kt&pn=0&rn=10&rformat=json&encoding=utf8`,
+    { headers: BASE_HEADERS, timeout: 9000 }
+  )
+  let j: any = null
+  try {
+    j = JSON.parse(r.text)
+  } catch {
     try {
-      const r = await httpGet(u, {
-        headers: { 'User-Agent': UA, Range: 'bytes=0-63' },
-        timeout: 6000
-      })
-      if (r.status === 200 || r.status === 206) return u
+      j = JSON.parse(r.text.replace(/'/g, '"'))
     } catch {
-      /* 试下一个写法 */
+      j = null
     }
   }
-  return ''
+  const list: any[] = j?.abslist || []
+  return list
+    .filter((x) => x?.MUSICRID && nameOk(name, x.SONGNAME || x.NAME) && singerOk(singer, String(x.ARTIST || '').replace(/&nbsp;/g, ' ')))
+    .map((x) => ({
+      key: `kw:${String(x.MUSICRID).replace(/^MUSIC_/, '')}`,
+      id: String(x.MUSICRID).replace(/^MUSIC_/, ''),
+      source: 'kw' as Platform,
+      name: String(x.SONGNAME || x.NAME),
+      singer: String(x.ARTIST || '').replace(/&nbsp;/g, ' ').split('&').join('/'),
+      album: String(x.ALBUM || ''),
+      interval: Number(x.DURATION) || 0
+    }))
+}
+
+async function searchKgAlt(name: string, singer: string): Promise<Song[]> {
+  const kw = encodeURIComponent(`${name} ${singer}`)
+  const r = await httpGet(
+    `http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=${kw}&page=1&pagesize=10`,
+    { headers: BASE_HEADERS, timeout: 9000 }
+  )
+  const j = JSON.parse(r.text)
+  const list: any[] = j?.data?.info || []
+  return list
+    .filter((x) => nameOk(name, x.songname) && singerOk(singer, x.singername))
+    .map((x) => ({
+      key: `kg:${x.hash}`,
+      id: String(x.hash),
+      source: 'kg' as Platform,
+      name: String(x.songname),
+      singer: String(x.singername),
+      album: String(x.album_name || ''),
+      interval: Number(x.duration) || 0,
+      extra: { hash: x.hash, albumId: x.album_id, '320hash': x['320hash'], sqhash: x.sqhash }
+    }))
+}
+
+/** 按当前歌的候选链路跑一遍，成功就返回 */
+async function tryCandidates(song: Song, quality: Quality, deadline: number): Promise<PlayLink | null> {
+  for (const c of candidates(song, quality)) {
+    if (Date.now() > deadline) return null
+    try {
+      const r = await httpGet(c.url, {
+        headers: { ...BASE_HEADERS, ...(c.headers || {}) },
+        timeout: 7000
+      })
+      if (r.status < 200 || r.status >= 300) continue
+      let link = ''
+      try {
+        link = pickUrl(JSON.parse(r.text))
+      } catch {
+        link = ''
+      }
+      if (!link) continue
+      const okUrl = await probe(link)
+      if (!okUrl) continue
+      return { url: okUrl, quality, format: fmtOf(okUrl), lyric: null, cover: null }
+    } catch {
+      /* 换下一条 */
+    }
+  }
+  return null
+}
+
+/**
+ * 本平台拿不到音源时，按「歌名 + 歌手」去网易云 / 酷我 / 酷狗找同款。
+ * 歌名和歌手都要对得上才用，宁可跳歌也不要放错。
+ */
+async function crossPlatformFallback(song: Song, quality: Quality, deadline: number): Promise<PlayLink | null> {
+  const firstSinger = (song.singer || '').split('/')[0].trim()
+  if (!song.name || !firstSinger) return null
+
+  const searchers: Array<(n: string, s: string) => Promise<Song[]>> = [searchWyAlt, searchKwAlt, searchKgAlt]
+  for (const search of searchers) {
+    if (Date.now() > deadline) return null
+    let list: Song[] = []
+    try {
+      list = await search(song.name, firstSinger)
+    } catch {
+      continue
+    }
+    for (const alt of list.slice(0, 3)) {
+      if (Date.now() > deadline) return null
+      const out = await tryCandidates(alt, quality, deadline)
+      if (out) {
+        return {
+          ...out,
+          alt: { source: alt.source, name: alt.name, singer: alt.singer }
+        }
+      }
+    }
+  }
+  return null
 }
 
 /* --------------------------- 旧后端（最后兜底） --------------------------- */
@@ -217,7 +383,7 @@ function buildParams(song: Song, quality: Quality): URLSearchParams {
 
 async function legacyGetPlayLink(song: Song, quality: Quality, retried = false): Promise<PlayLink> {
   const tk = await ensureToken()
-  if (!tk) throw new Error('取链服务不可用，请稍后重试')
+  if (!tk) throw new Error('这首歌暂时没有可用音源')
 
   const url = `${BACKEND}?${buildParams(song, quality).toString()}`
   const r = await httpGet(url, {
@@ -229,7 +395,7 @@ async function legacyGetPlayLink(song: Song, quality: Quality, retried = false):
   try {
     j = JSON.parse(r.text)
   } catch {
-    throw new Error(`取链返回异常（HTTP ${r.status}）`)
+    throw new Error('这首歌暂时没有可用音源')
   }
 
   if (!retried && needRefresh(r.status, j)) {
@@ -240,11 +406,11 @@ async function legacyGetPlayLink(song: Song, quality: Quality, retried = false):
     return legacyGetPlayLink(song, quality, true)
   }
 
-  if (r.status !== 200) throw new Error(`取链失败（HTTP ${r.status}）`)
-  if (j?.code !== 200) throw new Error(j?.msg || '没有可用音源')
+  if (r.status !== 200) throw new Error('这首歌暂时没有可用音源')
+  if (j?.code !== 200) throw new Error(j?.msg || '这首歌暂时没有可用音源')
 
   const streamUrl: string = j.url || j?.data?.url || ''
-  if (!streamUrl) throw new Error(j?.msg || '没有可用音源')
+  if (!streamUrl) throw new Error(j?.msg || '这首歌暂时没有可用音源')
 
   const data = j.data || {}
   return {
@@ -265,73 +431,12 @@ interface CacheItem {
 const cache = new Map<string, CacheItem>()
 const CACHE_TTL = 10 * 60 * 1000
 
-/** 按当前歌的候选链路跑一遍，成功就返回 */
-async function tryCandidates(song: Song, quality: Quality, deadline: number): Promise<PlayLink | null> {
-  for (const c of candidates(song, quality)) {
-    if (Date.now() > deadline) return null
-    try {
-      const r = await httpGet(c.url, {
-        headers: { ...BASE_HEADERS, ...(c.headers || {}) },
-        timeout: 7000
-      })
-      if (r.status < 200 || r.status >= 300) continue
-      let link = ''
-      try {
-        link = pickUrl(JSON.parse(r.text))
-      } catch {
-        link = ''
-      }
-      if (!link) continue
-      const okUrl = await probe(link)
-      if (!okUrl) continue
-      return { url: okUrl, quality, format: fmtOf(okUrl), lyric: null, cover: null }
-    } catch {
-      /* 换下一条 */
-    }
-  }
-  return null
-}
+/** 天然有可用音源的平台；QQ 和咪咕现在只能靠同款兜底 */
+const DIRECT_PLATFORMS: Platform[] = ['wy', 'kg', 'kw']
 
 /**
- * 本平台彻底拿不到音源时，用「歌名 + 第一位歌手」去网易云找同款。
- * 只在歌手名对得上时才用，避免放到一首完全不相干的歌。
- */
-async function crossPlatformFallback(song: Song, quality: Quality, deadline: number): Promise<PlayLink | null> {
-  if (song.source === 'wy') return null
-  const firstSinger = (song.singer || '').split('/')[0].trim()
-  if (!song.name || !firstSinger) return null
-
-  try {
-    const kw = encodeURIComponent(`${song.name} ${firstSinger}`)
-    const r = await httpGet(`https://music.163.com/api/search/get/web?s=${kw}&type=1&limit=6`, {
-      headers: { ...BASE_HEADERS, Referer: 'https://music.163.com/' },
-      timeout: 10000
-    })
-    const list: any[] = JSON.parse(r.text)?.result?.songs || []
-    for (const x of list) {
-      const singers = (x.artists || []).map((a: any) => a.name).join('/')
-      if (!singers.includes(firstSinger)) continue
-      const alt: Song = {
-        key: `wy:${x.id}`,
-        id: String(x.id),
-        source: 'wy',
-        name: x.name,
-        singer: singers,
-        album: x.album?.name || '',
-        interval: Math.round(Number(x.duration || 0) / 1000)
-      }
-      const out = await tryCandidates(alt, quality, deadline)
-      if (out) return out
-    }
-  } catch {
-    /* 兜底失败就算了 */
-  }
-  return null
-}
-
-/**
- * 取播放直链：同平台多链路 → 跨平台同款兜底 → 旧后端。
- * 单次总预算 25 秒左右，避免一首歌卡住整个播放队列。
+ * 取播放直链：本平台多链路 → 跨平台同款 → 降档 → 旧后端。
+ * 总预算 25 秒左右，避免一首歌把整个队列卡死。
  */
 export async function getPlayLink(song: Song, quality: Quality): Promise<PlayLink> {
   const cacheKey = `${song.source}:${song.id}:${quality}`
@@ -344,24 +449,33 @@ export async function getPlayLink(song: Song, quality: Quality): Promise<PlayLin
     return { ...link }
   }
 
-  // 1) 本平台，用户选的音质
-  let out = await tryCandidates(song, quality, deadline)
-  if (out) return keep(out)
-
-  // 2) 本平台拿不到，先用「歌名 + 歌手」去网易云找同款；单独给 10 秒预算
-  out = await crossPlatformFallback(song, quality, Date.now() + 10000)
-  if (out) return keep(out)
-
-  // 3) 本平台降一档（flac → 320k → 128k）
-  if (quality !== '128k') {
-    const lower: Quality = quality === 'flac' ? '320k' : '128k'
-    out = await tryCandidates(song, lower, deadline)
+  // 1) 本平台直连音源
+  if (DIRECT_PLATFORMS.includes(song.source)) {
+    let out = await tryCandidates(song, quality, deadline)
     if (out) return keep(out)
+
+    // 1.1) 降一档再试
+    if (quality !== '128k') {
+      const lower: Quality = quality === 'flac' ? '320k' : '128k'
+      out = await tryCandidates(song, lower, Date.now() + 8000)
+      if (out) return keep(out)
+    }
   }
 
-  // 4) 旧后端兜底
-  const legacy = await legacyGetPlayLink(song, quality)
-  return keep(legacy)
+  // 2) 跨平台同款（QQ、咪咕直接从这一步开始）
+  const alt = await crossPlatformFallback(song, quality, Date.now() + 14000)
+  if (alt) return keep(alt)
+
+  // 3) 旧后端，这次要探测过才用，免得再放一个死链给播放器
+  try {
+    const legacy = await legacyGetPlayLink(song, quality)
+    const okUrl = await probe(legacy.url)
+    if (okUrl) return keep({ ...legacy, url: okUrl, format: legacy.format || fmtOf(okUrl) })
+  } catch {
+    /* 忽略，往下抛统一文案 */
+  }
+
+  throw new Error('没找到能播的音源')
 }
 
 export function resetToken() {
@@ -370,5 +484,3 @@ export function resetToken() {
   inflight = null
   cache.clear()
 }
-
-

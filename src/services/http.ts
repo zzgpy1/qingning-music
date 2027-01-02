@@ -107,5 +107,60 @@ export async function httpJson<T = any>(url: string, opts: ReqOpts = {}): Promis
   return { status: r.status, body, raw: r.text }
 }
 
+function base64ToBytes(b64: string): Uint8Array {
+  try {
+    const bin = atob(b64)
+    const out = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+    return out
+  } catch {
+    return new Uint8Array(0)
+  }
+}
+
+export interface ProbeResult {
+  status: number
+  buf: Uint8Array
+}
+
+/**
+ * 取一个地址的前 1KB 原始字节，用来判断它到底是不是能解码的音频。
+ * 只发 Range 请求，不整段下载。安卓走 CapacitorHttp（native），其余走 fetch。
+ */
+export async function httpProbe(url: string, opts: ReqOpts = {}): Promise<ProbeResult> {
+  const timeout = opts.timeout ?? 8000
+  const headers = { 'User-Agent': UA, Range: 'bytes=0-1023', ...(opts.headers || {}) }
+  if (isAndroidNative()) {
+    try {
+      const res = await CapacitorHttp.get({
+        url,
+        headers,
+        responseType: 'arraybuffer',
+        connectTimeout: timeout,
+        readTimeout: timeout
+      })
+      const data = (res as any).data
+      let buf = new Uint8Array(0)
+      if (typeof data === 'string') buf = base64ToBytes(data)
+      else if (data instanceof ArrayBuffer) buf = new Uint8Array(data)
+      else if (Array.isArray(data)) buf = new Uint8Array(data)
+      else if (data && typeof data === 'object' && 'byteLength' in data) buf = new Uint8Array(data as any)
+      return { status: res.status, buf }
+    } catch {
+      return { status: 0, buf: new Uint8Array(0) }
+    }
+  }
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), timeout)
+  try {
+    const r = await fetch(url, { headers, signal: ctl.signal, cache: 'no-store' })
+    return { status: r.status, buf: new Uint8Array(await r.arrayBuffer()) }
+  } catch {
+    return { status: 0, buf: new Uint8Array(0) }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
