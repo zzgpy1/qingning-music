@@ -40,14 +40,14 @@ async function viaFetch(url: string, opts: ReqOpts): Promise<HttpResult> {
   }
 }
 
-/** 网页版（Docker）走同源小代理，解决浏览器跨域 */
+/** 网页版（Docker / fpk）走同源小代理，解决浏览器跨域；请求头随 h 参数转发给上游 */
 async function viaProxy(url: string, opts: ReqOpts): Promise<HttpResult> {
   const timeout = opts.timeout ?? 15000
   const ctl = new AbortController()
   const timer = setTimeout(() => ctl.abort(), timeout)
+  const h = opts.headers ? encodeURIComponent(JSON.stringify(opts.headers)) : ''
   try {
-    const r = await fetch(`/api/fetch?url=${encodeURIComponent(url)}`, {
-      headers: opts.headers,
+    const r = await fetch(`/api/fetch?url=${encodeURIComponent(url)}&h=${h}`, {
       signal: ctl.signal,
       cache: 'no-store'
     })
